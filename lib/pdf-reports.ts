@@ -1015,32 +1015,48 @@ export function generatePaymentCollectionsPDF(data: any[], summary: any, filters
 }
 
 // -------------------------------------------------------------
-// 8. SALES PROFIT REPORT PDF
+// 8. SALES PROFIT REPORT PDF (Sales & Collection Modes)
 // -------------------------------------------------------------
 export function generateSalesProfitPDF(
   data: any[],
   summary: any,
-  filters: { startDate?: string; endDate?: string; branchName?: string; category?: string }
+  filters: { startDate?: string; endDate?: string; branchName?: string; category?: string; reportType?: 'sales' | 'collection' }
 ) {
-  const kpis = [
-    { label: 'Total Invoices', value: (summary?.totalInvoices || data.length).toString() },
-    { label: 'Total Sales Amount', value: formatLKR(summary?.totalSalesAmount || 0) },
-    { label: 'Total Cost Amount (COGS)', value: formatLKR(summary?.totalCostAmount || 0) },
-    { label: 'Total Gross Profit', value: formatLKR(summary?.totalGrossProfit || 0) },
-    { label: 'Overall Margin %', value: `${(summary?.overallMargin || 0).toFixed(1)}%` },
-  ];
+  const isCollection = filters.reportType === 'collection' || summary?.reportType === 'collection';
+
+  const kpis = isCollection
+    ? [
+        { label: 'Payment Collections', value: `${(summary?.totalTransactions || data.length)} (${summary?.totalInvoices || 0} Inv.)` },
+        { label: 'Total Collected Amount', value: formatLKR(summary?.totalCollectedAmount ?? summary?.totalSalesAmount ?? 0) },
+        { label: 'Realized Cost (COGS)', value: formatLKR(summary?.totalCostAmount || 0) },
+        { label: 'Realized Profit', value: formatLKR(summary?.totalGrossProfit || 0) },
+        { label: 'Realized Margin %', value: `${(summary?.overallMargin || 0).toFixed(1)}%` },
+      ]
+    : [
+        { label: 'Total Invoices', value: (summary?.totalInvoices || data.length).toString() },
+        { label: 'Total Sales Amount', value: formatLKR(summary?.totalSalesAmount || 0) },
+        { label: 'Total Cost Amount (COGS)', value: formatLKR(summary?.totalCostAmount || 0) },
+        { label: 'Total Gross Profit', value: formatLKR(summary?.totalGrossProfit || 0) },
+        { label: 'Overall Margin %', value: `${(summary?.overallMargin || 0).toFixed(1)}%` },
+      ];
 
   const { doc, startY, margin } = createBaseDoc({
-    title: 'Sales Profit & Margin Performance Report',
+    title: isCollection
+      ? 'Collection-Based Sales Profit & Margin Report'
+      : 'Sales Profit & Margin Performance Report',
     startDate: filters.startDate,
     endDate: filters.endDate,
     branchName: filters.branchName,
     kpis,
   }, 'landscape');
 
-  const headers = [
-    ['#', 'Invoice #', 'Sale Date', 'Customer Name', 'Items / Units', 'Sales Amount (LKR)', 'Cost Price (LKR)', 'Gross Profit (LKR)', 'Margin %', 'Payment', 'Status']
-  ];
+  const headers = isCollection
+    ? [
+        ['#', 'Invoice #', 'Payment Date', 'Customer Name', 'Type / Method', 'Collected (LKR)', 'Share %', 'Realized Cost (LKR)', 'Realized Profit (LKR)', 'Margin %', 'Status']
+      ]
+    : [
+        ['#', 'Invoice #', 'Sale Date', 'Customer Name', 'Items / Units', 'Sales Amount (LKR)', 'Cost Price (LKR)', 'Gross Profit (LKR)', 'Margin %', 'Payment', 'Status']
+      ];
 
   let totalSales = 0;
   let totalCost = 0;
@@ -1048,9 +1064,9 @@ export function generateSalesProfitPDF(
   let totalUnits = 0;
 
   const rows = data.map((row, idx) => {
-    const sAmount = parseFloat(row.sales_amount || 0);
+    const sAmount = parseFloat((isCollection ? row.collected_amount ?? row.sales_amount : row.sales_amount) || 0);
     const cAmount = parseFloat(row.total_cost || 0);
-    const profit = parseFloat(row.gross_profit || (sAmount - cAmount));
+    const profit = parseFloat(row.gross_profit ?? (sAmount - cAmount));
     const marginPct = sAmount > 0 ? ((profit / sAmount) * 100).toFixed(1) : '0.0';
     const units = parseInt(row.total_units || 0);
 
@@ -1058,6 +1074,28 @@ export function generateSalesProfitPDF(
     totalCost += cAmount;
     totalProfit += profit;
     totalUnits += units;
+
+    if (isCollection) {
+      const payType = row.payment_type === 'collection' ? 'Balance' : row.payment_type === 'advance' ? 'Advance' : 'Full';
+      const method = (row.payment_method || 'cash').toUpperCase();
+      const ratioPct = row.collection_percentage !== undefined
+        ? `${parseFloat(row.collection_percentage).toFixed(1)}%`
+        : '100.0%';
+
+      return [
+        (idx + 1).toString(),
+        row.invoice_number || 'N/A',
+        formatDateStr(row.payment_date || row.sale_date),
+        row.customer_name || 'Walk-in Customer',
+        `${payType} (${method})`,
+        sAmount.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        ratioPct,
+        cAmount.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        profit.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        `${marginPct}%`,
+        (row.payment_status || 'completed').toUpperCase()
+      ];
+    }
 
     return [
       (idx + 1).toString(),
@@ -1076,21 +1114,37 @@ export function generateSalesProfitPDF(
 
   const overallMarginPct = totalSales > 0 ? ((totalProfit / totalSales) * 100).toFixed(1) : '0.0';
 
-  const footers = [
-    [
-      'TOTAL',
-      '',
-      '',
-      `${data.length} Invoices`,
-      `${totalUnits} units`,
-      totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      totalCost.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      totalProfit.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      `${overallMarginPct}%`,
-      '',
-      ''
-    ]
-  ];
+  const footers = isCollection
+    ? [
+        [
+          'TOTAL',
+          '',
+          '',
+          `${data.length} Payments`,
+          '',
+          totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          '',
+          totalCost.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          totalProfit.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          `${overallMarginPct}%`,
+          ''
+        ]
+      ]
+    : [
+        [
+          'TOTAL',
+          '',
+          '',
+          `${data.length} Invoices`,
+          `${totalUnits} units`,
+          totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          totalCost.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          totalProfit.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          `${overallMarginPct}%`,
+          '',
+          ''
+        ]
+      ];
 
   autoTable(doc, {
     startY,
@@ -1123,24 +1177,38 @@ export function generateSalesProfitPDF(
       fontStyle: 'bold',
       cellPadding: 2.5
     },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 8 },
-      1: { halign: 'left', cellWidth: 20 },
-      2: { halign: 'left', cellWidth: 24 },
-      3: { halign: 'left', cellWidth: 42 },
-      4: { halign: 'center', cellWidth: 25 },
-      5: { halign: 'right', cellWidth: 28 },
-      6: { halign: 'right', cellWidth: 28 },
-      7: { halign: 'right', cellWidth: 28 },
-      8: { halign: 'center', cellWidth: 18 },
-      9: { halign: 'center', cellWidth: 20 },
-      10: { halign: 'center', cellWidth: 18 },
-    },
+    columnStyles: isCollection
+      ? {
+          0: { halign: 'center', cellWidth: 8 },
+          1: { halign: 'left', cellWidth: 20 },
+          2: { halign: 'left', cellWidth: 24 },
+          3: { halign: 'left', cellWidth: 42 },
+          4: { halign: 'center', cellWidth: 28 },
+          5: { halign: 'right', cellWidth: 28 },
+          6: { halign: 'center', cellWidth: 16 },
+          7: { halign: 'right', cellWidth: 28 },
+          8: { halign: 'right', cellWidth: 28 },
+          9: { halign: 'center', cellWidth: 18 },
+          10: { halign: 'center', cellWidth: 19 },
+        }
+      : {
+          0: { halign: 'center', cellWidth: 8 },
+          1: { halign: 'left', cellWidth: 20 },
+          2: { halign: 'left', cellWidth: 24 },
+          3: { halign: 'left', cellWidth: 42 },
+          4: { halign: 'center', cellWidth: 25 },
+          5: { halign: 'right', cellWidth: 28 },
+          6: { halign: 'right', cellWidth: 28 },
+          7: { halign: 'right', cellWidth: 28 },
+          8: { halign: 'center', cellWidth: 18 },
+          9: { halign: 'center', cellWidth: 20 },
+          10: { halign: 'center', cellWidth: 18 },
+        },
     margin: { left: margin, right: margin, bottom: 16 },
   });
 
   applyPageFooters(doc, margin);
 
   const dateTag = filters.startDate ? `${filters.startDate}_to_${filters.endDate}` : new Date().toISOString().split('T')[0];
-  doc.save(`Lumen_Sales_Profit_Report_${dateTag}.pdf`);
+  doc.save(isCollection ? `Lumen_Collection_Profit_Report_${dateTag}.pdf` : `Lumen_Sales_Profit_Report_${dateTag}.pdf`);
 }

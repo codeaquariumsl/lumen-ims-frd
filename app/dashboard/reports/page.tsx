@@ -81,12 +81,14 @@ export default function ReportsPage() {
   const [isExportingPDF, setIsExportingPDF] = useState(false);
 
   // Sales Profit Data & UI States
+  const [profitReportType, setProfitReportType] = useState<'sales' | 'collection'>('sales');
   const [salesProfitData, setSalesProfitData] = useState<{
+    reportType?: 'sales' | 'collection';
     summary: any;
     records: any[];
     dailyTrends: any[];
     itemRecords: any[];
-  }>({ summary: {}, records: [], dailyTrends: [], itemRecords: [] });
+  }>({ reportType: 'sales', summary: {}, records: [], dailyTrends: [], itemRecords: [] });
   const [expandedProfitRow, setExpandedProfitRow] = useState<number | null>(null);
   const [profitViewMode, setProfitViewMode] = useState<'invoices' | 'items'>('invoices');
 
@@ -165,6 +167,7 @@ export default function ReportsPage() {
         if (salesSubTab === 'sales_profit') {
           const res = await apiClient.get('/reports/sales/profit', {
             params: {
+              reportType: profitReportType,
               startDate,
               endDate,
               category: selectedCategory !== 'all' ? selectedCategory : undefined,
@@ -173,7 +176,7 @@ export default function ReportsPage() {
               paymentMethod: selectedPaymentMethod !== 'all' ? selectedPaymentMethod : undefined,
             }
           });
-          setSalesProfitData(res.data?.data || { summary: {}, records: [], dailyTrends: [], itemRecords: [] });
+          setSalesProfitData(res.data?.data || { reportType: profitReportType, summary: {}, records: [], dailyTrends: [], itemRecords: [] });
         } else if (salesSubTab === 'customer_wise') {
           const res = await apiClient.get('/reports/sales/customer-wise', {
             params: { startDate, endDate, search: searchQuery }
@@ -228,7 +231,7 @@ export default function ReportsPage() {
     if (startDate && endDate) {
       loadActiveReportData();
     }
-  }, [mainTab, salesSubTab, stockSubTab, startDate, endDate, selectedCategory, selectedPaymentMethod]);
+  }, [mainTab, salesSubTab, stockSubTab, profitReportType, startDate, endDate, selectedCategory, selectedPaymentMethod]);
 
   const handleApplyFilter = () => {
     loadActiveReportData();
@@ -248,7 +251,10 @@ export default function ReportsPage() {
 
       if (mainTab === 'sales') {
         if (salesSubTab === 'sales_profit') {
-          generateSalesProfitPDF(filteredProfitRecords, salesProfitData.summary, filterMeta);
+          generateSalesProfitPDF(filteredProfitRecords, salesProfitData.summary, {
+            ...filterMeta,
+            reportType: profitReportType
+          });
         } else if (salesSubTab === 'customer_wise') {
           generateCustomerWiseSalesPDF(customerSalesData.records, customerSalesData.summary, filterMeta);
         } else if (salesSubTab === 'item_wise') {
@@ -284,35 +290,67 @@ export default function ReportsPage() {
 
       if (mainTab === 'sales') {
         if (salesSubTab === 'sales_profit') {
-          filename = `Sales_Profit_${startDate}_${endDate}.csv`;
+          const isCollection = profitReportType === 'collection';
+          filename = `${isCollection ? 'Collection_Profit' : 'Sales_Profit'}_${startDate}_${endDate}.csv`;
           rows = (profitViewMode === 'items' ? filteredProfitItemRecords : filteredProfitRecords).map((r: any) => {
             if (profitViewMode === 'items') {
-              return {
-                'Product Code': r.product_code,
-                'Product Name': r.product_name,
-                'Category': r.category,
-                'Cost Price (LKR)': r.cost_price,
-                'Quantity Sold': r.quantity_sold,
-                'Avg Selling Price (LKR)': r.avg_unit_price,
-                'Net Revenue (LKR)': r.total_revenue,
-                'Total Cost (LKR)': r.total_cost,
-                'Gross Profit (LKR)': r.gross_profit,
-                'Margin %': `${r.margin_percentage?.toFixed(1) || '0.0'}%`
-              };
+              return isCollection
+                ? {
+                    'Product Code': r.product_code,
+                    'Product Name': r.product_name,
+                    'Category': r.category,
+                    'Cost Price (LKR)': r.cost_price,
+                    'Realized Units': r.realized_units ?? r.quantity_sold,
+                    'Avg Selling Price (LKR)': r.avg_unit_price,
+                    'Collected Revenue (LKR)': r.total_revenue,
+                    'Realized Cost (LKR)': r.total_cost,
+                    'Realized Profit (LKR)': r.gross_profit,
+                    'Margin %': `${r.margin_percentage?.toFixed(1) || '0.0'}%`
+                  }
+                : {
+                    'Product Code': r.product_code,
+                    'Product Name': r.product_name,
+                    'Category': r.category,
+                    'Cost Price (LKR)': r.cost_price,
+                    'Quantity Sold': r.quantity_sold,
+                    'Avg Selling Price (LKR)': r.avg_unit_price,
+                    'Net Revenue (LKR)': r.total_revenue,
+                    'Total Cost (LKR)': r.total_cost,
+                    'Gross Profit (LKR)': r.gross_profit,
+                    'Margin %': `${r.margin_percentage?.toFixed(1) || '0.0'}%`
+                  };
             }
-            return {
-              'Invoice #': r.invoice_number,
-              'Date': r.sale_date,
-              'Customer': r.customer_name,
-              'Phone': r.customer_phone,
-              'Total Units': r.total_units,
-              'Sales Amount (LKR)': r.sales_amount,
-              'Cost Amount (LKR)': r.total_cost,
-              'Gross Profit (LKR)': r.gross_profit,
-              'Margin %': `${r.profit_margin_percentage?.toFixed(1) || '0.0'}%`,
-              'Payment Method': r.payment_method,
-              'Payment Status': r.payment_status
-            };
+            return isCollection
+              ? {
+                  'Invoice #': r.invoice_number,
+                  'Payment Date': r.payment_date || r.sale_date,
+                  'Sale Date': r.sale_date,
+                  'Customer': r.customer_name,
+                  'Phone': r.customer_phone,
+                  'Payment Type': r.payment_type || 'full',
+                  'Payment Method': r.payment_method,
+                  'Invoice Net Amount (LKR)': r.invoice_net_amount,
+                  'Collected Amount (LKR)': r.collected_amount ?? r.sales_amount,
+                  'Collection Share %': `${(r.collection_percentage ?? 100).toFixed(1)}%`,
+                  'Realized Cost (LKR)': r.total_cost,
+                  'Realized Profit (LKR)': r.gross_profit,
+                  'Margin %': `${r.profit_margin_percentage?.toFixed(1) || '0.0'}%`,
+                  'Collected By': r.staff_name,
+                  'Payment Status': r.payment_status
+                }
+              : {
+                  'Invoice #': r.invoice_number,
+                  'Date': r.sale_date,
+                  'Customer': r.customer_name,
+                  'Phone': r.customer_phone,
+                  'Total Units': r.total_units,
+                  'Sales Amount (LKR)': r.sales_amount,
+                  'Cost Amount (LKR)': r.total_cost,
+                  'Gross Profit (LKR)': r.gross_profit,
+                  'Margin %': `${r.profit_margin_percentage?.toFixed(1) || '0.0'}%`,
+                  'Payment Method': r.payment_method,
+                  'Payment Status': r.payment_status
+                };
           });
         } else if (salesSubTab === 'customer_wise') {
           filename = `Customer_Sales_${startDate}_${endDate}.csv`;
@@ -432,7 +470,9 @@ export default function ReportsPage() {
       r.invoice_number?.toLowerCase().includes(q) ||
       r.customer_name?.toLowerCase().includes(q) ||
       r.customer_phone?.toLowerCase().includes(q) ||
-      r.payment_method?.toLowerCase().includes(q)
+      r.payment_method?.toLowerCase().includes(q) ||
+      r.payment_type?.toLowerCase().includes(q) ||
+      r.staff_name?.toLowerCase().includes(q)
     );
   }, [salesProfitData.records, searchQuery]);
 
@@ -675,6 +715,42 @@ export default function ReportsPage() {
       {/* 3. COMPACT FILTER TOOLBAR */}
       <Card className="p-2.5 sm:p-3 bg-white border-slate-200/80 shadow-2xs rounded-xl">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 items-end">
+          {mainTab === 'sales' && salesSubTab === 'sales_profit' && (
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Report Type</label>
+              <div className="grid grid-cols-2 h-7 p-0.5 bg-slate-100 border border-slate-200 rounded-md">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfitReportType('sales');
+                    setExpandedProfitRow(null);
+                  }}
+                  className={`text-[11px] font-bold rounded transition-all cursor-pointer ${
+                    profitReportType === 'sales'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Sales
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfitReportType('collection');
+                    setExpandedProfitRow(null);
+                  }}
+                  className={`text-[11px] font-bold rounded transition-all cursor-pointer ${
+                    profitReportType === 'collection'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Collection
+                </button>
+              </div>
+            </div>
+          )}
+
           {mainTab === 'sales' && (
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Preset Period</label>
@@ -791,72 +867,96 @@ export default function ReportsPage() {
       {/* ========================================================================= */}
       {/* 0. SALES: SALES PROFIT REPORT VIEW */}
       {/* ========================================================================= */}
-      {mainTab === 'sales' && salesSubTab === 'sales_profit' && (
+      {mainTab === 'sales' && salesSubTab === 'sales_profit' && (() => {
+        const isCollectionMode = profitReportType === 'collection';
+
+        return (
         <div className="space-y-3.5">
           {/* Profit Summary KPI Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             <Card className="py-2 px-2.5 bg-white border-slate-200/80 shadow-2xs rounded-lg">
               <div className="flex items-center justify-between">
-                <p className="text-[10px] font-bold uppercase text-slate-500">Sales Amount</p>
-                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700">Revenue</span>
+                <p className="text-[10px] font-bold uppercase text-slate-500">
+                  {isCollectionMode ? 'Collected Amount' : 'Sales Amount'}
+                </p>
+                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${isCollectionMode ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'}`}>
+                  {isCollectionMode ? 'Collection' : 'Revenue'}
+                </span>
               </div>
               <p className="mt-1 text-sm sm:text-base font-bold text-slate-900 truncate">
                 {formatLKR(salesProfitData.summary?.totalSalesAmount || 0)}
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                {(salesProfitData.summary?.totalInvoices || 0).toLocaleString()} Invoices
+                {isCollectionMode
+                  ? `${(salesProfitData.summary?.totalTransactions || 0).toLocaleString()} Payments (${(salesProfitData.summary?.totalInvoices || 0).toLocaleString()} Inv.)`
+                  : `${(salesProfitData.summary?.totalInvoices || 0).toLocaleString()} Invoices`}
               </p>
             </Card>
 
             <Card className="py-2 px-2.5 bg-white border-slate-200/80 shadow-2xs rounded-lg">
               <div className="flex items-center justify-between">
-                <p className="text-[10px] font-bold uppercase text-slate-500">Total Item Cost</p>
-                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-50 text-amber-700">COGS</span>
+                <p className="text-[10px] font-bold uppercase text-slate-500">
+                  {isCollectionMode ? 'Realized Item Cost' : 'Total Item Cost'}
+                </p>
+                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-50 text-amber-700">
+                  {isCollectionMode ? 'Prop. COGS' : 'COGS'}
+                </span>
               </div>
               <p className="mt-1 text-sm sm:text-base font-bold text-slate-900 truncate">
                 {formatLKR(salesProfitData.summary?.totalCostAmount || 0)}
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                {(salesProfitData.summary?.totalUnitsSold || 0).toLocaleString()} Units Sold
+                {isCollectionMode
+                  ? 'Proportional share of COGS'
+                  : `${(salesProfitData.summary?.totalUnitsSold || 0).toLocaleString()} Units Sold`}
               </p>
             </Card>
 
             <Card className="py-2 px-2.5 bg-white border-emerald-200/80 bg-emerald-50/20 shadow-2xs rounded-lg">
               <div className="flex items-center justify-between">
-                <p className="text-[10px] font-bold uppercase text-emerald-800">Gross Profit</p>
-                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800">Profit</span>
+                <p className="text-[10px] font-bold uppercase text-emerald-800">
+                  {isCollectionMode ? 'Realized Profit' : 'Gross Profit'}
+                </p>
+                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800">
+                  {isCollectionMode ? 'Cash Profit' : 'Profit'}
+                </span>
               </div>
               <p className="mt-1 text-sm sm:text-base font-bold text-emerald-600 truncate">
                 {formatLKR(salesProfitData.summary?.totalGrossProfit || 0)}
               </p>
               <p className="text-[10px] text-emerald-600/80 mt-0.5">
-                Sales - Item Costs
+                {isCollectionMode ? 'Collected - Realized Cost' : 'Sales - Item Costs'}
               </p>
             </Card>
 
             <Card className="py-2 px-2.5 bg-white border-slate-200/80 shadow-2xs rounded-lg">
               <div className="flex items-center justify-between">
-                <p className="text-[10px] font-bold uppercase text-slate-500">Overall Margin</p>
+                <p className="text-[10px] font-bold uppercase text-slate-500">
+                  {isCollectionMode ? 'Realized Margin' : 'Overall Margin'}
+                </p>
                 <Percent className="h-3 w-3 text-indigo-500" />
               </div>
               <p className="mt-1 text-sm sm:text-base font-bold text-indigo-600">
                 {(salesProfitData.summary?.overallMargin || 0).toFixed(1)}%
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                Margin on Sales
+                {isCollectionMode ? 'Margin on Collections' : 'Margin on Sales'}
               </p>
             </Card>
 
             <Card className="py-2 px-2.5 bg-white border-slate-200/80 shadow-2xs rounded-lg col-span-2 sm:col-span-1">
               <div className="flex items-center justify-between">
-                <p className="text-[10px] font-bold uppercase text-slate-500">Avg. Profit / Sale</p>
+                <p className="text-[10px] font-bold uppercase text-slate-500">
+                  {isCollectionMode ? 'Avg. Profit / Payment' : 'Avg. Profit / Sale'}
+                </p>
                 <Coins className="h-3 w-3 text-amber-500" />
               </div>
               <p className="mt-1 text-sm sm:text-base font-bold text-slate-900 truncate">
                 {formatLKR(salesProfitData.summary?.avgProfitPerInvoice || 0)}
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-                Avg. Sale: {formatLKR(salesProfitData.summary?.avgSalesPerInvoice || 0)}
+                {isCollectionMode ? 'Avg. Payment: ' : 'Avg. Sale: '}
+                {formatLKR(salesProfitData.summary?.avgSalesPerInvoice || 0)}
               </p>
             </Card>
           </div>
@@ -868,9 +968,15 @@ export default function ReportsPage() {
                 <div>
                   <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
                     <BarChart3 className="h-3.5 w-3.5 text-indigo-600" />
-                    Daily Sales, Cost & Profit Trends
+                    {isCollectionMode
+                      ? 'Daily Collection, Realized Cost & Profit Trends'
+                      : 'Daily Sales, Cost & Profit Trends'}
                   </h3>
-                  <p className="text-[10px] text-slate-400">Comparison of daily sales amounts vs cost of goods sold vs resulting profit</p>
+                  <p className="text-[10px] text-slate-400">
+                    {isCollectionMode
+                      ? 'Comparison of daily payment collections vs proportional cost of goods sold vs realized profit'
+                      : 'Comparison of daily sales amounts vs cost of goods sold vs resulting profit'}
+                  </p>
                 </div>
                 <Badge variant="outline" className="text-[10px] border-slate-200 text-slate-500">
                   {salesProfitData.dailyTrends.length} Days
@@ -897,7 +1003,11 @@ export default function ReportsPage() {
                     <Tooltip
                       formatter={(val: any, name: any) => [
                         formatLKR(val),
-                        name === 'total_sales' ? 'Sales Amount' : name === 'total_cost' ? 'Cost Amount' : 'Gross Profit'
+                        name === 'total_sales'
+                          ? (isCollectionMode ? 'Collected Amount' : 'Sales Amount')
+                          : name === 'total_cost'
+                            ? (isCollectionMode ? 'Realized Cost' : 'Cost Amount')
+                            : (isCollectionMode ? 'Realized Profit' : 'Gross Profit')
                       ]}
                       labelFormatter={(label) => `Date: ${formatDateStr(label)}`}
                       contentStyle={{ backgroundColor: '#1E293B', borderRadius: '8px', color: '#fff', fontSize: '11px', border: 'none' }}
@@ -905,9 +1015,9 @@ export default function ReportsPage() {
                       labelStyle={{ color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}
                     />
                     <Legend wrapperStyle={{ fontSize: '10px', paddingTop: '4px' }} />
-                    <Bar dataKey="total_sales" name="Sales Amount" fill="#6366F1" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="total_cost" name="Cost Amount" fill="#F59E0B" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="gross_profit" name="Gross Profit" fill="#10B981" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="total_sales" name={isCollectionMode ? 'Collected Amount' : 'Sales Amount'} fill="#6366F1" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="total_cost" name={isCollectionMode ? 'Realized Cost' : 'Cost Amount'} fill="#F59E0B" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="gross_profit" name={isCollectionMode ? 'Realized Profit' : 'Gross Profit'} fill="#10B981" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -917,8 +1027,20 @@ export default function ReportsPage() {
           {/* Table Container with View Switcher */}
           <Card className="bg-white border-slate-200/80 shadow-2xs overflow-hidden rounded-xl">
             <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">Sales Profit Breakdown</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+                  {isCollectionMode ? 'Collection Profit Breakdown' : 'Sales Profit Breakdown'}
+                </h3>
+                <Badge
+                  variant="outline"
+                  className={`text-[9px] py-0 px-1.5 font-bold uppercase ${
+                    isCollectionMode
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                  }`}
+                >
+                  {isCollectionMode ? 'Collection Basis (Proportional COGS)' : 'Sales Basis'}
+                </Badge>
                 <div className="flex items-center bg-slate-200/70 p-0.5 rounded-md text-[10px]">
                   <button
                     onClick={() => setProfitViewMode('invoices')}
@@ -926,7 +1048,7 @@ export default function ReportsPage() {
                       profitViewMode === 'invoices' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    By Invoice ({filteredProfitRecords.length})
+                    {isCollectionMode ? `By Payment (${filteredProfitRecords.length})` : `By Invoice (${filteredProfitRecords.length})`}
                   </button>
                   <button
                     onClick={() => setProfitViewMode('items')}
@@ -941,7 +1063,9 @@ export default function ReportsPage() {
 
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-slate-400">
-                  {profitViewMode === 'invoices' ? 'Click row or chevron to view item costs' : 'Aggregated sales vs item costs'}
+                  {profitViewMode === 'invoices'
+                    ? (isCollectionMode ? 'Click row to inspect proportional item costs' : 'Click row or chevron to view item costs')
+                    : (isCollectionMode ? 'Proportional collected revenue vs realized item costs' : 'Aggregated sales vs item costs')}
                 </span>
               </div>
             </div>
@@ -953,30 +1077,36 @@ export default function ReportsPage() {
                     <tr>
                       <th className="py-2 px-2.5 text-center w-7"></th>
                       <th className="py-2 px-3">Invoice #</th>
-                      <th className="py-2 px-3">Date</th>
+                      <th className="py-2 px-3">{isCollectionMode ? 'Payment Date' : 'Date'}</th>
                       <th className="py-2 px-3">Customer</th>
-                      <th className="py-2 px-3 text-center">Items</th>
-                      <th className="py-2 px-3 text-right">Sales Amount</th>
-                      <th className="py-2 px-3 text-right">Item Cost (COGS)</th>
-                      <th className="py-2 px-3 text-right">Gross Profit</th>
+                      <th className="py-2 px-3 text-center">{isCollectionMode ? 'Type & Method' : 'Items'}</th>
+                      <th className="py-2 px-3 text-right">{isCollectionMode ? 'Collected Amount' : 'Sales Amount'}</th>
+                      <th className="py-2 px-3 text-right">{isCollectionMode ? 'Realized Cost' : 'Item Cost (COGS)'}</th>
+                      <th className="py-2 px-3 text-right">{isCollectionMode ? 'Realized Profit' : 'Gross Profit'}</th>
                       <th className="py-2 px-3 text-center">Margin %</th>
-                      <th className="py-2 px-3 text-center">Payment</th>
+                      <th className="py-2 px-3 text-center">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700 text-[11px]">
                     {filteredProfitRecords.length === 0 ? (
                       <tr>
                         <td colSpan={10} className="py-8 text-center text-slate-400 font-medium">
-                          No sales profit records found for the selected date range.
+                          {isCollectionMode
+                            ? 'No payment collection records found for the selected date range.'
+                            : 'No sales profit records found for the selected date range.'}
                         </td>
                       </tr>
                     ) : (
                       filteredProfitRecords.map((row: any) => {
-                        const isExpanded = expandedProfitRow === row.sale_id;
-                        const sAmount = parseFloat(row.sales_amount || 0);
+                        const rowKey = isCollectionMode ? (row.payment_id ?? row.sale_id) : row.sale_id;
+                        const isExpanded = expandedProfitRow === rowKey;
+                        const sAmount = parseFloat((isCollectionMode ? (row.collected_amount ?? row.sales_amount) : row.sales_amount) || 0);
                         const cAmount = parseFloat(row.total_cost || 0);
-                        const profit = parseFloat(row.gross_profit || (sAmount - cAmount));
-                        const marginPct = parseFloat(row.profit_margin_percentage || (sAmount > 0 ? (profit / sAmount) * 100 : 0));
+                        const profit = parseFloat(row.gross_profit ?? (sAmount - cAmount));
+                        const marginPct = parseFloat(row.profit_margin_percentage ?? (sAmount > 0 ? (profit / sAmount) * 100 : 0));
+                        const collectionPct = row.collection_percentage !== undefined ? parseFloat(row.collection_percentage) : 100;
+                        const isDifferentSaleDate = isCollectionMode && row.payment_date && row.sale_date &&
+                          String(row.payment_date).slice(0, 10) !== String(row.sale_date).slice(0, 10);
 
                         let marginBadgeColor = 'bg-slate-100 text-slate-700 border-slate-200';
                         if (marginPct >= 60) marginBadgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
@@ -984,10 +1114,23 @@ export default function ReportsPage() {
                         else if (marginPct >= 20) marginBadgeColor = 'bg-amber-50 text-amber-700 border-amber-200';
                         else if (marginPct < 20) marginBadgeColor = 'bg-rose-50 text-rose-700 border-rose-200';
 
+                        const payTypeLabel =
+                          row.payment_type === 'collection'
+                            ? 'Balance'
+                            : row.payment_type === 'advance'
+                              ? 'Advance'
+                              : 'Full';
+                        const payTypeBadge =
+                          row.payment_type === 'collection'
+                            ? 'bg-sky-50 text-sky-700 border-sky-200'
+                            : row.payment_type === 'advance'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+
                         return (
-                          <Fragment key={row.sale_id}>
+                          <Fragment key={rowKey}>
                             <tr
-                              onClick={() => setExpandedProfitRow(isExpanded ? null : row.sale_id)}
+                              onClick={() => setExpandedProfitRow(isExpanded ? null : rowKey)}
                               className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
                             >
                               <td className="py-2 px-2.5 text-center text-slate-400 group-hover:text-indigo-600">
@@ -1001,7 +1144,14 @@ export default function ReportsPage() {
                                 {row.invoice_number}
                               </td>
                               <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
-                                {formatDateStr(row.sale_date)}
+                                <div className="font-medium text-slate-800">
+                                  {formatDateStr(isCollectionMode ? (row.payment_date || row.sale_date) : row.sale_date)}
+                                </div>
+                                {isDifferentSaleDate && (
+                                  <div className="text-[9px] text-slate-400">
+                                    Sale: {formatDateStr(row.sale_date)}
+                                  </div>
+                                )}
                               </td>
                               <td className="py-2 px-3">
                                 <div className="font-semibold text-slate-900 leading-tight">{row.customer_name}</div>
@@ -1010,11 +1160,29 @@ export default function ReportsPage() {
                                 )}
                               </td>
                               <td className="py-2 px-3 text-center">
-                                <span className="font-bold text-slate-800">{row.total_items} items</span>
-                                <span className="text-[10px] text-slate-400 block">({row.total_units} pcs)</span>
+                                {isCollectionMode ? (
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    <span className={`inline-block px-1.5 py-0 rounded text-[9px] font-bold uppercase border ${payTypeBadge}`}>
+                                      {payTypeLabel}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400 uppercase font-medium">
+                                      {row.payment_method || 'cash'}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <span className="font-bold text-slate-800">{row.total_items} items</span>
+                                    <span className="text-[10px] text-slate-400 block">({row.total_units} pcs)</span>
+                                  </>
+                                )}
                               </td>
-                              <td className="py-2 px-3 text-right font-bold text-slate-900">
-                                {formatLKR(sAmount)}
+                              <td className="py-2 px-3 text-right">
+                                <div className="font-bold text-slate-900">{formatLKR(sAmount)}</div>
+                                {isCollectionMode && collectionPct < 99.9 && (
+                                  <div className="text-[9px] text-slate-400">
+                                    {collectionPct.toFixed(1)}% of {formatLKR(row.invoice_net_amount || 0)}
+                                  </div>
+                                )}
                               </td>
                               <td className="py-2 px-3 text-right font-medium text-slate-600">
                                 {formatLKR(cAmount)}
@@ -1046,14 +1214,21 @@ export default function ReportsPage() {
                               <tr className="bg-slate-50/90 border-y border-indigo-100">
                                 <td colSpan={10} className="p-3 pl-8">
                                   <div className="bg-white rounded-lg border border-indigo-100/80 p-3 shadow-2xs space-y-2">
-                                    <div className="flex items-center justify-between text-[11px] pb-1 border-b border-slate-100">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pb-1 border-b border-slate-100">
                                       <span className="font-bold text-slate-800 flex items-center gap-1.5">
                                         <Layers className="h-3 w-3 text-indigo-600" />
-                                        Invoice #{row.invoice_number} — Item Costs & Profit Breakdown
+                                        Invoice #{row.invoice_number} — {isCollectionMode ? `Proportional Item Cost & Profit (${collectionPct.toFixed(1)}% Collected)` : 'Item Costs & Profit Breakdown'}
                                       </span>
                                       <span className="text-[10px] text-slate-500">
-                                        Staff: <span className="font-medium text-slate-700">{row.staff_name}</span> | Method:{' '}
+                                        {isCollectionMode ? 'Collected by: ' : 'Staff: '}
+                                        <span className="font-medium text-slate-700">{row.staff_name}</span> | Method:{' '}
                                         <span className="font-medium text-slate-700 capitalize">{row.payment_method}</span>
+                                        {isCollectionMode && (
+                                          <>
+                                            {' '}| Invoice Total:{' '}
+                                            <span className="font-medium text-slate-700">{formatLKR(row.invoice_net_amount || 0)}</span>
+                                          </>
+                                        )}
                                       </span>
                                     </div>
 
@@ -1067,17 +1242,17 @@ export default function ReportsPage() {
                                             <th className="py-1 px-2 text-center">Qty</th>
                                             <th className="py-1 px-2 text-right">Unit Cost</th>
                                             <th className="py-1 px-2 text-right">Unit Price</th>
-                                            <th className="py-1 px-2 text-right">Total Cost</th>
-                                            <th className="py-1 px-2 text-right">Line Sales</th>
-                                            <th className="py-1 px-2 text-right">Profit</th>
+                                            <th className="py-1 px-2 text-right">{isCollectionMode ? 'Realized Cost' : 'Total Cost'}</th>
+                                            <th className="py-1 px-2 text-right">{isCollectionMode ? 'Realized Sales' : 'Line Sales'}</th>
+                                            <th className="py-1 px-2 text-right">{isCollectionMode ? 'Realized Profit' : 'Profit'}</th>
                                             <th className="py-1 px-2 text-center">Margin %</th>
                                           </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-slate-700">
                                           {row.items.map((item: any, itmIdx: number) => {
-                                            const itemCost = parseFloat(item.item_cost || (item.quantity * item.cost_price));
-                                            const itemRev = parseFloat(item.line_total || (item.quantity * item.unit_price));
-                                            const itemProfit = parseFloat(item.item_profit || (itemRev - itemCost));
+                                            const itemCost = parseFloat(item.item_cost ?? (item.quantity * item.cost_price));
+                                            const itemRev = parseFloat(item.line_total ?? (item.quantity * item.unit_price));
+                                            const itemProfit = parseFloat(item.item_profit ?? (itemRev - itemCost));
                                             const itemMargin = itemRev > 0 ? (itemProfit / itemRev) * 100 : 0;
 
                                             return (
@@ -1099,6 +1274,15 @@ export default function ReportsPage() {
                                       </table>
                                     ) : (
                                       <p className="text-slate-400 text-[11px] py-1">No itemized details recorded for this invoice.</p>
+                                    )}
+
+                                    {isCollectionMode && collectionPct < 99.9 && (
+                                      <div className="text-[10px] text-indigo-700 bg-indigo-50/70 px-2 py-1 rounded flex justify-between">
+                                        <span>Proportional calculation applied ({collectionPct.toFixed(1)}% of invoice total collected in this payment):</span>
+                                        <span className="font-semibold">
+                                          Full Invoice COGS: {formatLKR(row.invoice_total_cost || 0)} → Realized: {formatLKR(cAmount)}
+                                        </span>
+                                      </div>
                                     )}
 
                                     {parseFloat(row.prescription_charges || 0) > 0 && (
@@ -1127,11 +1311,11 @@ export default function ReportsPage() {
                       <th className="py-2 px-3">Product Name</th>
                       <th className="py-2 px-3">Category</th>
                       <th className="py-2 px-3 text-right">Cost Price</th>
-                      <th className="py-2 px-3 text-center">Units Sold</th>
+                      <th className="py-2 px-3 text-center">{isCollectionMode ? 'Realized Units' : 'Units Sold'}</th>
                       <th className="py-2 px-3 text-right">Avg Unit Price</th>
-                      <th className="py-2 px-3 text-right">Total Cost (COGS)</th>
-                      <th className="py-2 px-3 text-right">Net Sales Revenue</th>
-                      <th className="py-2 px-3 text-right">Gross Profit</th>
+                      <th className="py-2 px-3 text-right">{isCollectionMode ? 'Realized Cost' : 'Total Cost (COGS)'}</th>
+                      <th className="py-2 px-3 text-right">{isCollectionMode ? 'Collected Revenue' : 'Net Sales Revenue'}</th>
+                      <th className="py-2 px-3 text-right">{isCollectionMode ? 'Realized Profit' : 'Gross Profit'}</th>
                       <th className="py-2 px-3 text-center">Margin %</th>
                     </tr>
                   </thead>
@@ -1139,14 +1323,16 @@ export default function ReportsPage() {
                     {filteredProfitItemRecords.length === 0 ? (
                       <tr>
                         <td colSpan={10} className="py-8 text-center text-slate-400 font-medium">
-                          No product sales records found.
+                          {isCollectionMode
+                            ? 'No collected product profit records found.'
+                            : 'No product sales records found.'}
                         </td>
                       </tr>
                     ) : (
                       filteredProfitItemRecords.map((item: any, idx: number) => {
                         const rev = parseFloat(item.total_revenue || 0);
                         const cost = parseFloat(item.total_cost || 0);
-                        const profit = parseFloat(item.gross_profit || (rev - cost));
+                        const profit = parseFloat(item.gross_profit ?? (rev - cost));
                         const marginPct = rev > 0 ? ((profit / rev) * 100).toFixed(1) : '0.0';
 
                         return (
@@ -1155,7 +1341,9 @@ export default function ReportsPage() {
                             <td className="py-2 px-3 font-semibold text-slate-900">{item.product_name}</td>
                             <td className="py-2 px-3 text-slate-600 capitalize">{item.category}</td>
                             <td className="py-2 px-3 text-right text-slate-600">{formatLKR(item.cost_price)}</td>
-                            <td className="py-2 px-3 text-center font-bold text-indigo-600">{item.quantity_sold}</td>
+                            <td className="py-2 px-3 text-center font-bold text-indigo-600">
+                              {isCollectionMode ? (item.realized_units ?? item.quantity_sold) : item.quantity_sold}
+                            </td>
                             <td className="py-2 px-3 text-right text-slate-600">{formatLKR(item.avg_unit_price)}</td>
                             <td className="py-2 px-3 text-right text-slate-700">{formatLKR(cost)}</td>
                             <td className="py-2 px-3 text-right font-bold text-slate-900">{formatLKR(rev)}</td>
@@ -1173,7 +1361,8 @@ export default function ReportsPage() {
             )}
           </Card>
         </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* 1. SALES: CUSTOMER-WISE REPORT VIEW */}
