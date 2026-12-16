@@ -57,6 +57,7 @@ export default function DashboardPage() {
 
   // Analytics & Reports Data
   const [monthlyMetrics, setMonthlyMetrics] = useState<any[]>([]);
+  const [trajectoryMode, setTrajectoryMode] = useState<'both' | 'sales' | 'collection'>('both');
   const [categoryData, setCategoryData] = useState<any[]>([]);
   const [topItems, setTopItems] = useState<any[]>([]);
   const [topCustomers, setTopCustomers] = useState<any[]>([]);
@@ -276,15 +277,58 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
         {/* Left (2/3): Revenue vs Profit Area Chart */}
         <Card className="p-3.5 bg-white border-slate-200/80 shadow-2xs lg:col-span-2 rounded-xl">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 mb-2.5">
             <div>
               <h2 className="text-xs font-bold text-slate-900">Revenue & Profit Trajectory</h2>
-              <p className="text-[10px] text-slate-400">Monthly revenue vs gross profit trend</p>
+              <p className="text-[10px] text-slate-400">
+                {trajectoryMode === 'both'
+                  ? 'Monthly sales & collection revenue vs profit trend'
+                  : trajectoryMode === 'sales'
+                    ? 'Monthly sales revenue vs gross profit trend'
+                    : 'Monthly payment collections vs realized profit trend'}
+              </p>
             </div>
-            <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">6 Months</span>
+            <div className="flex items-center gap-1.5">
+              <div className="inline-flex items-center bg-slate-100 border border-slate-200/80 p-0.5 rounded-md text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setTrajectoryMode('both')}
+                  className={`px-2 py-0.5 rounded font-semibold transition-all cursor-pointer ${
+                    trajectoryMode === 'both'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrajectoryMode('sales')}
+                  className={`px-2 py-0.5 rounded font-semibold transition-all cursor-pointer ${
+                    trajectoryMode === 'sales'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Sales
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrajectoryMode('collection')}
+                  className={`px-2 py-0.5 rounded font-semibold transition-all cursor-pointer ${
+                    trajectoryMode === 'collection'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Collection
+                </button>
+              </div>
+              <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">6 Months</span>
+            </div>
           </div>
 
-          <div className="h-44 w-full">
+          <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={monthlyMetrics} margin={{ top: 5, right: 5, left: -15, bottom: 0 }}>
                 <defs>
@@ -293,8 +337,16 @@ export default function DashboardPage() {
                     <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="compactProf" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.25} />
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.22} />
                     <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="compactCollRev" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#0ea5e9" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#0ea5e9" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="compactCollProf" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f8fafc" />
@@ -306,12 +358,57 @@ export default function DashboardPage() {
                   tickLine={false}
                 />
                 <Tooltip
-                  formatter={(val: any) => [formatLKR(val)]}
-                  contentStyle={{ backgroundColor: '#0f172a', color: '#fff', borderRadius: '6px', border: 'none', fontSize: '10px', padding: '4px 8px' }}
+                  formatter={(val: any, name: any) => [formatLKR(val), name]}
+                  contentStyle={{ backgroundColor: '#0f172a', color: '#fff', borderRadius: '6px', border: 'none', fontSize: '10px', padding: '6px 10px' }}
+                  itemStyle={{ padding: '1px 0' }}
                 />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '4px' }} />
-                <Area type="monotone" dataKey="revenue" stroke="#4f46e5" strokeWidth={2} fillOpacity={1} fill="url(#compactRev)" name="Gross Revenue" />
-                <Area type="monotone" dataKey="profit" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#compactProf)" name="Gross Profit" />
+                {(trajectoryMode === 'both' || trajectoryMode === 'sales') && (
+                  <>
+                    <Area
+                      type="monotone"
+                      dataKey="revenue"
+                      stroke="#4f46e5"
+                      strokeWidth={2}
+                      fillOpacity={1}
+                      fill="url(#compactRev)"
+                      name="Sales Revenue"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="profit"
+                      stroke="#10b981"
+                      strokeWidth={2}
+                      fillOpacity={1}
+                      fill="url(#compactProf)"
+                      name="Sales Profit"
+                    />
+                  </>
+                )}
+                {(trajectoryMode === 'both' || trajectoryMode === 'collection') && (
+                  <>
+                    <Area
+                      type="monotone"
+                      dataKey="collectionRevenue"
+                      stroke="#0ea5e9"
+                      strokeWidth={2}
+                      strokeDasharray={trajectoryMode === 'both' ? '4 2' : undefined}
+                      fillOpacity={1}
+                      fill="url(#compactCollRev)"
+                      name="Collection"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="collectionProfit"
+                      stroke="#f59e0b"
+                      strokeWidth={2}
+                      strokeDasharray={trajectoryMode === 'both' ? '4 2' : undefined}
+                      fillOpacity={1}
+                      fill="url(#compactCollProf)"
+                      name="Collection Profit"
+                    />
+                  </>
+                )}
               </AreaChart>
             </ResponsiveContainer>
           </div>
