@@ -1001,14 +1001,7 @@ export default function ReportsPage() {
                       tickFormatter={(v) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}
                     />
                     <Tooltip
-                      formatter={(val: any, name: any) => [
-                        formatLKR(val),
-                        name === 'total_sales'
-                          ? (isCollectionMode ? 'Collected Amount' : 'Sales Amount')
-                          : name === 'total_cost'
-                            ? (isCollectionMode ? 'Realized Cost' : 'Cost Amount')
-                            : (isCollectionMode ? 'Realized Profit' : 'Gross Profit')
-                      ]}
+                      formatter={(val: any, name: any) => [formatLKR(val), name]}
                       labelFormatter={(label) => `Date: ${formatDateStr(label)}`}
                       contentStyle={{ backgroundColor: '#1E293B', borderRadius: '8px', color: '#fff', fontSize: '11px', border: 'none' }}
                       itemStyle={{ color: '#fff' }}

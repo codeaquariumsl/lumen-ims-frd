@@ -364,50 +364,50 @@ export default function DashboardPage() {
                 />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '4px' }} />
                 {(trajectoryMode === 'both' || trajectoryMode === 'sales') && (
-                  <>
-                    <Area
-                      type="monotone"
-                      dataKey="revenue"
-                      stroke="#4f46e5"
-                      strokeWidth={2}
-                      fillOpacity={1}
-                      fill="url(#compactRev)"
-                      name="Sales Revenue"
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="profit"
-                      stroke="#10b981"
-                      strokeWidth={2}
-                      fillOpacity={1}
-                      fill="url(#compactProf)"
-                      name="Sales Profit"
-                    />
-                  </>
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="#4f46e5"
+                    strokeWidth={2}
+                    fillOpacity={1}
+                    fill="url(#compactRev)"
+                    name="Sales Revenue"
+                  />
+                )}
+                {(trajectoryMode === 'both' || trajectoryMode === 'sales') && (
+                  <Area
+                    type="monotone"
+                    dataKey="profit"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    fillOpacity={1}
+                    fill="url(#compactProf)"
+                    name="Sales Profit"
+                  />
                 )}
                 {(trajectoryMode === 'both' || trajectoryMode === 'collection') && (
-                  <>
-                    <Area
-                      type="monotone"
-                      dataKey="collectionRevenue"
-                      stroke="#0ea5e9"
-                      strokeWidth={2}
-                      strokeDasharray={trajectoryMode === 'both' ? '4 2' : undefined}
-                      fillOpacity={1}
-                      fill="url(#compactCollRev)"
-                      name="Collection"
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="collectionProfit"
-                      stroke="#f59e0b"
-                      strokeWidth={2}
-                      strokeDasharray={trajectoryMode === 'both' ? '4 2' : undefined}
-                      fillOpacity={1}
-                      fill="url(#compactCollProf)"
-                      name="Collection Profit"
-                    />
-                  </>
+                  <Area
+                    type="monotone"
+                    dataKey="collectionRevenue"
+                    stroke="#0ea5e9"
+                    strokeWidth={2}
+                    strokeDasharray={trajectoryMode === 'both' ? '4 2' : undefined}
+                    fillOpacity={1}
+                    fill="url(#compactCollRev)"
+                    name="Collection"
+                  />
+                )}
+                {(trajectoryMode === 'both' || trajectoryMode === 'collection') && (
+                  <Area
+                    type="monotone"
+                    dataKey="collectionProfit"
+                    stroke="#f59e0b"
+                    strokeWidth={2}
+                    strokeDasharray={trajectoryMode === 'both' ? '4 2' : undefined}
+                    fillOpacity={1}
+                    fill="url(#compactCollProf)"
+                    name="Collection Profit"
+                  />
                 )}
               </AreaChart>
             </ResponsiveContainer>
