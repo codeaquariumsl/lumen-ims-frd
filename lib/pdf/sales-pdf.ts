@@ -154,10 +154,10 @@ export function drawInvoicePage(doc: jsPDF, data: SalePdfData, companyDetails?: 
   const comp = companyDetails || data.companyDetails;
 
   const logoData = comp?.logo || DEFAULT_LOGO;
-  const companyName = comp?.companyName || 'LUMEN OPTICIANS';
+  const companyName = comp?.companyName || 'Lumen Opticals';
   const companyPhone = comp?.phone || '+94 77 900 0332';
   const companyEmail = comp?.email || '';
-  const companyWeb = comp?.website || comp?.web || 'www.lumenoptical.com';
+  const companyWeb = comp?.website || comp?.web || '';
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -185,7 +185,7 @@ export function drawInvoicePage(doc: jsPDF, data: SalePdfData, companyDetails?: 
   doc.setFontSize(8.5);
   doc.setTextColor(40, 40, 40);
   safeText(doc, `Tel: / ${companyPhone}`, marginX + 16, currentY + 8.5);
-  safeText(doc, `Email: ${companyEmail} | Web: ${companyWeb}`, marginX + 16, currentY + 12.5);
+  safeText(doc, `Email: ${companyEmail}`, marginX + 16, currentY + 12.5);
 
   // Top Right Order Box
   const boxX = 138;
@@ -388,10 +388,10 @@ export function drawReceiptPage(doc: jsPDF, data: SalePdfData, companyDetails?: 
   const comp = companyDetails || data.companyDetails;
 
   const logoData = comp?.logo || DEFAULT_LOGO;
-  const companyName = comp?.companyName || 'LUMEN OPTICIANS';
+  const companyName = comp?.companyName || 'Lumen Opticals';
   const companyPhone = comp?.phone || '+94 77 900 0332';
   const companyEmail = comp?.email || '';
-  const companyWeb = comp?.website || comp?.web || 'www.lumenoptical.com';
+  const companyWeb = comp?.website || comp?.web || '';
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -415,7 +415,7 @@ export function drawReceiptPage(doc: jsPDF, data: SalePdfData, companyDetails?: 
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  safeText(doc, `Tel: ${companyPhone} | Email: ${companyEmail} | Web: ${companyWeb}`, marginX + 15, currentY + 8.5);
+  safeText(doc, `Tel: ${companyPhone} | Email: ${companyEmail}`, marginX + 15, currentY + 8.5);
 
   currentY += 16;
 
