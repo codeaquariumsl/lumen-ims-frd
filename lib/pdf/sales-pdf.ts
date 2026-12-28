@@ -569,10 +569,10 @@ export function drawReceiptPage(doc: jsPDF, data: SalePdfData, companyDetails?: 
   safeText(doc, formatCurrency(advVal), boxX + boxW - 4, bY, { align: 'right' });
 
   // Footer staff signature line
-  const footerY = pageHeight - 35;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  safeText(doc, cashier, marginX, footerY);
+  // const footerY = pageHeight - 35;
+  // doc.setFont('helvetica', 'bold');
+  // doc.setFontSize(8.5);
+  // safeText(doc, cashier, marginX, footerY);
 }
 
 /**

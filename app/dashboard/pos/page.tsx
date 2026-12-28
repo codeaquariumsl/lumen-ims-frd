@@ -149,14 +149,16 @@ function POSContent() {
         }
       });
       if (response.data?.success) {
-        const mapped = (response.data.data || []).map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          price: parseFloat(p.selling_price || '0'),
-          category: p.category || 'General',
-          type: p.type || 'inventory',
-          stock: p.quantity || 0
-        }));
+        const mapped = (response.data.data || [])
+          .map((p: any) => ({
+            id: p.id,
+            name: p.name,
+            price: parseFloat(p.selling_price || '0'),
+            category: p.category || 'General',
+            type: p.type || 'inventory',
+            stock: Number(p.quantity || 0)
+          }))
+          .filter((p: any) => p.type === 'non-inventory' || p.stock > 0);
         setProducts(mapped);
       }
     } catch (error) {
@@ -229,8 +231,9 @@ function POSContent() {
   const categories = ['All', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean)))];
 
   const filteredProducts = products.filter((p) => {
+    const isAvailable = p.type === 'non-inventory' || p.stock > 0;
     const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
-    return matchesCat;
+    return isAvailable && matchesCat;
   });
 
   const filteredCustomers = customers.filter((c) => {
