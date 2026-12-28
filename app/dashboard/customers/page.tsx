@@ -151,6 +151,38 @@ export default function CustomersPage() {
   const startIndex = (currentPage - 1) * itemsPerPage;
   const paginatedCustomers = customers;
 
+  const getPaginationItems = (current: number, total: number): (number | string)[] => {
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+
+    const items: (number | string)[] = [];
+
+    if (current <= 4) {
+      for (let i = 1; i <= 5; i++) {
+        items.push(i);
+      }
+      items.push('...');
+      items.push(total);
+    } else if (current >= total - 3) {
+      items.push(1);
+      items.push('...');
+      for (let i = total - 4; i <= total; i++) {
+        items.push(i);
+      }
+    } else {
+      items.push(1);
+      items.push('...');
+      items.push(current - 1);
+      items.push(current);
+      items.push(current + 1);
+      items.push('...');
+      items.push(total);
+    }
+
+    return items;
+  };
+
   return (
     <div className="space-y-5">
       {/* Header Section - Compact Slate Theme */}
@@ -320,19 +352,55 @@ export default function CustomersPage() {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-1">
-          <p className="text-xs text-slate-500">Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalItems)} of {totalItems} customers</p>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))} disabled={currentPage === 1}>Previous</Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <p className="text-xs text-slate-500 font-medium">
+            Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalItems)} of {totalItems} customers
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+              className="h-8 rounded-lg text-xs"
+            >
+              Previous
+            </Button>
             <div className="flex items-center gap-1">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                <Button key={page} variant={currentPage === page ? 'default' : 'outline'} size="sm" onClick={() => setCurrentPage(page)}
-                  className={currentPage === page ? 'bg-slate-900 hover:bg-slate-800 text-white' : ''}>
-                  {page}
-                </Button>
-              ))}
+              {getPaginationItems(currentPage, totalPages).map((item, idx) => {
+                if (typeof item === 'string') {
+                  return (
+                    <span key={`dots-${idx}`} className="px-1.5 py-1 text-xs text-slate-400 font-bold select-none">
+                      ...
+                    </span>
+                  );
+                }
+                return (
+                  <Button
+                    key={item}
+                    variant={currentPage === item ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setCurrentPage(item)}
+                    className={`h-8 w-8 rounded-lg text-xs font-semibold ${
+                      currentPage === item
+                        ? 'bg-slate-900 hover:bg-slate-800 text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-slate-100 border-slate-200'
+                    }`}
+                  >
+                    {item}
+                  </Button>
+                );
+              })}
             </div>
-            <Button variant="outline" size="sm" onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))} disabled={currentPage === totalPages}>Next</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              disabled={currentPage === totalPages}
+              className="h-8 rounded-lg text-xs"
+            >
+              Next
+            </Button>
           </div>
         </div>
       )}

@@ -25,11 +25,14 @@ import {
   Calendar,
   Building,
   ShieldCheck,
-  Link as LinkIcon
+  Link as LinkIcon,
+  Cake,
+  MessageCircle
 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { printSalePDF } from '@/lib/pdf/sales-pdf';
+import { isBirthdayToday, openBirthdayWhatsApp } from '@/lib/birthday-whatsapp';
 
 interface CartItem {
   id: string;
@@ -137,6 +140,8 @@ function POSContent() {
   const [advanceAmountInput, setAdvanceAmountInput] = useState<string>('');
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [isSubmittingCheckout, setIsSubmittingCheckout] = useState(false);
+  const [selectedCustomerRecord, setSelectedCustomerRecord] = useState<any | null>(null);
+  const [orderBirthdayCustomer, setOrderBirthdayCustomer] = useState<{ name: string; phone?: string } | null>(null);
 
   const customerDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -168,10 +173,13 @@ function POSContent() {
     }
   };
 
-  const fetchCustomers = async () => {
+  const fetchCustomers = async (search = '') => {
     try {
       const response = await apiClient.get('/customers', {
-        params: { limit: 100 }
+        params: {
+          search: search.trim() || undefined,
+          limit: 100
+        }
       });
       if (response.data?.success) {
         setCustomers(response.data.data || []);
@@ -182,12 +190,35 @@ function POSContent() {
   };
 
   useEffect(() => {
-    fetchCustomers();
-  }, []);
+    fetchCustomers(searchCustomer);
+  }, [searchCustomer]);
 
   useEffect(() => {
     fetchProducts();
   }, [searchTerm]);
+
+  // Ensure selected customer details (including date_of_birth) are loaded when selected by ID
+  useEffect(() => {
+    if (!selectedCustomerId) {
+      setSelectedCustomerRecord(null);
+      return;
+    }
+    const existing = customers.find((c) => String(c.id) === String(selectedCustomerId));
+    if (existing) {
+      setSelectedCustomerRecord(existing);
+      return;
+    }
+    apiClient
+      .get(`/customers/${selectedCustomerId}`)
+      .then((response) => {
+        if (response.data?.success && response.data.data) {
+          setSelectedCustomerRecord(response.data.data);
+        }
+      })
+      .catch((error) => {
+        console.error('Error fetching selected customer details:', error);
+      });
+  }, [selectedCustomerId, customers]);
 
   // Read prescriptionId and customerId query params
   useEffect(() => {
@@ -244,7 +275,16 @@ function POSContent() {
     return fullName.includes(term) || phone.includes(term);
   });
 
-  const selectedCustomerObj = customers.find((c) => String(c.id) === selectedCustomerId);
+  const selectedCustomerObj =
+    customers.find((c) => String(c.id) === String(selectedCustomerId)) ||
+    (selectedCustomerRecord && String(selectedCustomerRecord.id) === String(selectedCustomerId)
+      ? selectedCustomerRecord
+      : undefined);
+
+  const isSelectedCustomerBirthday = isBirthdayToday(selectedCustomerObj?.date_of_birth);
+  const selectedCustomerFullName = selectedCustomerObj
+    ? `${selectedCustomerObj.first_name} ${selectedCustomerObj.last_name || ''}`.trim()
+    : '';
 
   // Fetch prescriptions for selected customer and open dialog
   const openCustomerRxDialog = async (cId: string) => {
@@ -449,8 +489,15 @@ function POSContent() {
           notes: formattedNotes
         };
         setCheckedOutSale(fullSaleRecord);
+        if (selectedCustomer && isBirthdayToday(selectedCustomer.date_of_birth)) {
+          setOrderBirthdayCustomer({
+            name: customerLabel,
+            phone: selectedCustomer.phone
+          });
+        }
         setCartItems([]);
         setSelectedCustomerId('');
+        setSelectedCustomerRecord(null);
         setSelectedPrescription(null);
         setPrescriptionCharges('');
         setIsPaymentDialogOpen(false);
@@ -486,6 +533,50 @@ function POSContent() {
             </span>
           </div>
         </div>
+
+        {/* Post-Order Birthday Wish Notification Banner */}
+        {orderBirthdayCustomer && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-gradient-to-r from-amber-50 via-pink-50 to-emerald-50 border border-amber-200 px-4 py-2.5 rounded-xl shadow-xs">
+            <div className="flex items-center gap-2.5 text-xs">
+              <div className="p-1.5 rounded-lg bg-amber-100 text-amber-700 shrink-0">
+                <Cake size={16} />
+              </div>
+              <div>
+                <p className="font-bold text-slate-900">
+                  Today is {orderBirthdayCustomer.name}&apos;s Birthday!
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  Order placed successfully — send them a birthday wish on WhatsApp.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  openBirthdayWhatsApp(
+                    orderBirthdayCustomer.phone,
+                    orderBirthdayCustomer.name,
+                    user?.companyDetails?.companyName
+                  )
+                }
+                className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold gap-1.5 shadow-xs cursor-pointer"
+              >
+                <MessageCircle size={14} />
+                Send Birthday Wish
+              </Button>
+              <button
+                type="button"
+                onClick={() => setOrderBirthdayCustomer(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-md cursor-pointer"
+                title="Dismiss"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Selected Prescription Details Compact Panel */}
         {selectedPrescription && (
@@ -719,40 +810,76 @@ function POSContent() {
                   Customer {selectedPrescription ? <span className="text-red-500">*</span> : <span className="text-slate-400 font-normal lowercase">(optional)</span>}
                 </label>
                 {selectedCustomerObj ? (
-                  <div className="flex items-center justify-between bg-slate-50 border border-slate-200 p-2 rounded-lg text-xs gap-2">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <div className="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shrink-0">
-                        {selectedCustomerObj.first_name?.[0]?.toUpperCase() || 'C'}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between bg-slate-50 border border-slate-200 p-2 rounded-lg text-xs gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                          {selectedCustomerObj.first_name?.[0]?.toUpperCase() || 'C'}
+                        </div>
+                        <div className="truncate flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-semibold text-slate-900 truncate">
+                              {selectedCustomerFullName}
+                            </p>
+                            {isSelectedCustomerBirthday && (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                <Cake size={10} />
+                                Birthday
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-500 truncate">{selectedCustomerObj.phone || selectedCustomerObj.email || 'No phone'}</p>
+                        </div>
                       </div>
-                      <div className="truncate flex-1">
-                        <p className="font-semibold text-slate-900 truncate">
-                          {selectedCustomerObj.first_name} {selectedCustomerObj.last_name || ''}
-                        </p>
-                        <p className="text-[10px] text-slate-500 truncate">{selectedCustomerObj.phone || selectedCustomerObj.email || 'No phone'}</p>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openCustomerRxDialog(selectedCustomerId)}
+                          className="flex items-center gap-1 px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-200 rounded-md text-[11px] transition-colors"
+                          title="View & Link Prescriptions"
+                        >
+                          <Eye size={13} />
+                          <span>Rx List</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedCustomerId('');
+                            setSelectedCustomerRecord(null);
+                            setSearchCustomer('');
+                            setSelectedPrescription(null);
+                          }}
+                          className="text-slate-400 hover:text-red-600 p-1"
+                          title="Clear customer"
+                        >
+                          <X size={15} />
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openCustomerRxDialog(selectedCustomerId)}
-                        className="flex items-center gap-1 px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-200 rounded-md text-[11px] transition-colors"
-                        title="View & Link Prescriptions"
-                      >
-                        <Eye size={13} />
-                        <span>Rx List</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedCustomerId('');
-                          setSearchCustomer('');
-                          setSelectedPrescription(null);
-                        }}
-                        className="text-slate-400 hover:text-red-600 p-1"
-                        title="Clear customer"
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
+
+                    {isSelectedCustomerBirthday && (
+                      <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-amber-50 to-emerald-50 border border-amber-200 px-2.5 py-2 rounded-lg text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Cake size={14} className="text-amber-600 shrink-0" />
+                          <span className="font-semibold text-amber-900 text-[11px] truncate">
+                            Today is {selectedCustomerObj.first_name}&apos;s Birthday!
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openBirthdayWhatsApp(
+                              selectedCustomerObj.phone,
+                              selectedCustomerFullName,
+                              user?.companyDetails?.companyName
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-md text-[11px] transition-colors shrink-0 cursor-pointer shadow-2xs"
+                        >
+                          <MessageCircle size={12} />
+                          <span>Send Wish</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="relative">
@@ -769,10 +896,11 @@ function POSContent() {
                       className="pl-8 text-xs h-8"
                     />
                     {showCustomerDropdown && (
-                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-48 overflow-y-auto divide-y divide-slate-100">
+                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-slate-100">
                         <button
                           onClick={() => {
                             setSelectedCustomerId('');
+                            setSelectedCustomerRecord(null);
                             setShowCustomerDropdown(false);
                             setSearchCustomer('');
                           }}
@@ -781,22 +909,51 @@ function POSContent() {
                           Walk-in Customer
                         </button>
                         {filteredCustomers.length > 0 ? (
-                          filteredCustomers.map((c) => (
-                            <button
-                              key={c.id}
-                              onClick={() => {
-                                setSelectedCustomerId(String(c.id));
-                                setShowCustomerDropdown(false);
-                                setSearchCustomer('');
-                              }}
-                              className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-xs transition-colors"
-                            >
-                              <p className="font-semibold text-slate-900">
-                                {c.first_name} {c.last_name || ''}
-                              </p>
-                              <p className="text-[10px] text-slate-500">{c.phone || c.email || 'No phone'}</p>
-                            </button>
-                          ))
+                          filteredCustomers.map((c) => {
+                            const fullName = `${c.first_name} ${c.last_name || ''}`.trim();
+                            const birthdayToday = isBirthdayToday(c.date_of_birth);
+                            return (
+                              <div
+                                key={c.id}
+                                onClick={() => {
+                                  setSelectedCustomerId(String(c.id));
+                                  setSelectedCustomerRecord(c);
+                                  setShowCustomerDropdown(false);
+                                  setSearchCustomer('');
+                                }}
+                                className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                  birthdayToday ? 'bg-amber-50/60 hover:bg-amber-50' : ''
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="font-semibold text-slate-900 truncate">{fullName}</p>
+                                    {birthdayToday && (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                        <Cake size={9} />
+                                        Birthday!
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[10px] text-slate-500 truncate">{c.phone || c.email || 'No phone'}</p>
+                                </div>
+                                {birthdayToday && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openBirthdayWhatsApp(c.phone, fullName, user?.companyDetails?.companyName);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-md text-[10px] transition-colors shrink-0 cursor-pointer"
+                                    title="Send Birthday Wish via WhatsApp"
+                                  >
+                                    <MessageCircle size={11} />
+                                    <span>Wish</span>
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })
                         ) : (
                           <div className="p-3 text-center text-xs text-slate-400">No customers found</div>
                         )}
@@ -1195,7 +1352,7 @@ function POSContent() {
                   <span className="text-[10px] text-slate-400 uppercase font-semibold block">Customer</span>
                   <span className="font-semibold text-slate-900 text-xs">
                     {selectedCustomerObj
-                      ? `${selectedCustomerObj.first_name} ${selectedCustomerObj.last_name || ''}`.trim()
+                      ? selectedCustomerFullName
                       : 'Walk-in Customer'}
                   </span>
                 </div>
@@ -1204,6 +1361,38 @@ function POSContent() {
                   <span className="font-mono font-bold text-emerald-700 text-sm">LKR {total.toFixed(2)}</span>
                 </div>
               </div>
+
+              {/* Birthday Alert inside Checkout Modal */}
+              {isSelectedCustomerBirthday && selectedCustomerObj && (
+                <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-amber-50 via-pink-50 to-emerald-50 border border-amber-200 px-3 py-2 rounded-xl">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Cake size={16} className="text-amber-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 text-xs truncate">
+                        Today is {selectedCustomerFullName}&apos;s Birthday!
+                      </p>
+                      <p className="text-[10px] text-slate-600">
+                        Send a warm birthday wish on WhatsApp
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() =>
+                      openBirthdayWhatsApp(
+                        selectedCustomerObj.phone,
+                        selectedCustomerFullName,
+                        user?.companyDetails?.companyName
+                      )
+                    }
+                    className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold gap-1 shrink-0 cursor-pointer"
+                  >
+                    <MessageCircle size={13} />
+                    Send WhatsApp Wish
+                  </Button>
+                </div>
+              )}
 
               {/* Payment Mode Selector Tabs (Full vs Advance) */}
               <div>

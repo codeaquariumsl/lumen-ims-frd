@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Edit, Trash2, Eye, Download, X, Search, Printer, ShoppingCart, FileText, CheckCircle2, PackageCheck } from 'lucide-react';
+import { Plus, Edit, Trash2, Eye, Download, X, Search, Printer, ShoppingCart, FileText, CheckCircle2, PackageCheck, Cake, MessageCircle } from 'lucide-react';
 import { generatePrescriptionPDF, PrescriptionItem } from '@/lib/pdf/prescription-pdf';
 import apiClient from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
+import { isBirthdayToday, openBirthdayWhatsApp } from '@/lib/birthday-whatsapp';
 
 interface Customer {
   id: string;
@@ -171,6 +172,7 @@ export default function PrescriptionsPage() {
   const [totalPages, setTotalPages] = useState(1);
 
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [selectedCustomerInfo, setSelectedCustomerInfo] = useState<Customer | null>(null);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -350,11 +352,19 @@ export default function PrescriptionsPage() {
         if (response.data?.success) {
           const newCustomer = response.data.data;
           const calculatedAge = newCustomer.date_of_birth ? calculateAge(newCustomer.date_of_birth) : undefined;
+          const fullName = `${newCustomer.first_name} ${newCustomer.last_name || ''}`.trim();
           setFormData({
             ...formData,
             customerId: newCustomer.id,
-            customerName: `${newCustomer.first_name} ${newCustomer.last_name || ''}`.trim(),
+            customerName: fullName,
             age: calculatedAge ? calculatedAge.toString() : '',
+          });
+          setSelectedCustomerInfo({
+            id: newCustomer.id,
+            name: fullName,
+            email: newCustomer.email || '',
+            phone: newCustomer.phone || '',
+            birthday: newCustomer.date_of_birth ? newCustomer.date_of_birth.split('T')[0] : ''
           });
           setNewCustomerForm({ name: '', email: '', phone: '', birthday: '' });
           setIsCreatingCustomer(false);
@@ -373,6 +383,7 @@ export default function PrescriptionsPage() {
       customerName: customer.name,
       age: calculatedAge ? calculatedAge.toString() : '',
     });
+    setSelectedCustomerInfo(customer);
     setShowCustomerDropdown(false);
     setSearchCustomer('');
   };
@@ -439,6 +450,7 @@ export default function PrescriptionsPage() {
 
       if (response.data?.success) {
         setFormData(initialFormData);
+        setSelectedCustomerInfo(null);
         setEditingId(null);
         setIsAddingPrescription(false);
         fetchPrescriptions();
@@ -564,6 +576,7 @@ export default function PrescriptionsPage() {
           onClick={() => {
             setEditingId(null);
             setFormData(initialFormData);
+            setSelectedCustomerInfo(null);
             setIsAddingPrescription(!isAddingPrescription)
           }}
           className="gap-2 bg-slate-900 hover:bg-slate-800 text-white font-medium shadow-sm text-sm px-4 py-2"
@@ -593,6 +606,7 @@ export default function PrescriptionsPage() {
               <button
                 onClick={() => {
                   setIsAddingPrescription(false);
+                  setSelectedCustomerInfo(null);
                   setEditingId(null);
                 }}
                 className="text-slate-400 hover:text-white transition-colors p-1 rounded-lg hover:bg-slate-800"
@@ -619,19 +633,52 @@ export default function PrescriptionsPage() {
                       disabled={!!editingId}
                     />
                     {showCustomerDropdown && (
-                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-48 overflow-y-auto">
+                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-56 overflow-y-auto">
                         {filteredCustomers.length > 0 ? (
                           <>
-                            {filteredCustomers.map((customer) => (
-                              <button
-                                key={customer.id}
-                                onClick={() => handleSelectCustomer(customer)}
-                                className="w-full text-left px-3 py-1.5 hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-xs"
-                              >
-                                <p className="font-medium text-slate-900">{customer.name}</p>
-                                <p className="text-[11px] text-slate-500">{customer.phone}</p>
-                              </button>
-                            ))}
+                            {filteredCustomers.map((customer) => {
+                              const birthdayToday = isBirthdayToday(customer.birthday);
+                              return (
+                                <div
+                                  key={customer.id}
+                                  onClick={() => handleSelectCustomer(customer)}
+                                  className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-xs cursor-pointer flex items-center justify-between gap-2 ${
+                                    birthdayToday ? 'bg-amber-50/60 hover:bg-amber-50' : ''
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <p className="font-medium text-slate-900 truncate">{customer.name}</p>
+                                      {birthdayToday && (
+                                        <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                          <Cake size={9} />
+                                          Birthday!
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-slate-500 truncate">{customer.phone}</p>
+                                  </div>
+                                  {birthdayToday && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openBirthdayWhatsApp(
+                                          customer.phone,
+                                          customer.name,
+                                          user?.companyDetails?.companyName
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-md text-[10px] transition-colors shrink-0 cursor-pointer"
+                                      title="Send Birthday Wish via WhatsApp"
+                                    >
+                                      <MessageCircle size={11} />
+                                      <span>Wish</span>
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
                             <button
                               onClick={() => {
                                 setShowCustomerDropdown(false);
@@ -659,7 +706,25 @@ export default function PrescriptionsPage() {
                     )}
                   </div>
                   {formData.customerName && (
-                    <p className="text-[11px] text-emerald-600 mt-0.5 font-medium">✓ {formData.customerName}</p>
+                    <div className="flex items-center justify-between gap-1.5 mt-1">
+                      <p className="text-[11px] text-emerald-600 font-medium truncate">✓ {formData.customerName}</p>
+                      {selectedCustomerInfo && isBirthdayToday(selectedCustomerInfo.birthday) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openBirthdayWhatsApp(
+                              selectedCustomerInfo.phone,
+                              selectedCustomerInfo.name,
+                              user?.companyDetails?.companyName
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-md text-[10px] transition-colors shrink-0 cursor-pointer"
+                        >
+                          <MessageCircle size={11} />
+                          <span>Send Wish</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -708,6 +773,40 @@ export default function PrescriptionsPage() {
                   </select>
                 </div>
               </div>
+
+              {/* Birthday Alert Banner for Selected Customer */}
+              {selectedCustomerInfo && isBirthdayToday(selectedCustomerInfo.birthday) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-50 via-pink-50 to-emerald-50 border border-amber-200 px-3.5 py-2 rounded-xl">
+                  <div className="flex items-center gap-2 text-xs">
+                    <div className="p-1.5 rounded-lg bg-amber-100 text-amber-700 shrink-0">
+                      <Cake size={15} />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900">
+                        Today is {selectedCustomerInfo.name}&apos;s Birthday!
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        Send a warm birthday wish message via WhatsApp{selectedCustomerInfo.phone ? ` (${selectedCustomerInfo.phone})` : ''}.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() =>
+                      openBirthdayWhatsApp(
+                        selectedCustomerInfo.phone,
+                        selectedCustomerInfo.name,
+                        user?.companyDetails?.companyName
+                      )
+                    }
+                    className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <MessageCircle size={14} />
+                    Send Birthday Wish on WhatsApp
+                  </Button>
+                </div>
+              )}
 
               {/* Side-by-Side Eye Measurement Panels (OD & OS) */}
               <div className="grid gap-3 md:grid-cols-2">
